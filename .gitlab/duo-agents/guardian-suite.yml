@@ -1,0 +1,371 @@
+# DevSecOps Guardian Suite
+# GitLab Duo Agent Platform Configuration
+# Version: 0.1.0
+# Hackathon: GitLab AI Hackathon 2026
+
+name: DevSecOps Guardian Suite
+description: |
+  Multi-agent AI system that transforms fragmented DevSecOps workflows
+  into a unified, self-healing operating system.
+version: "0.1.0"
+
+# =============================================================================
+# TRIGGERS
+# =============================================================================
+triggers:
+  - event: merge_request:opened
+    conditions:
+      - target_branch: [main, master, develop]
+  - event: merge_request:updated
+    conditions:
+      - target_branch: [main, master, develop]
+  - event: pipeline:succeeded
+  - event: pipeline:failed
+  - event: issue:created
+    modules: [planning]
+  - event: schedule
+    cron: "0 9 * * 1"  # Weekly Monday 9 AM reports
+    modules: [compliance]
+
+# =============================================================================
+# MODULES CONFIGURATION
+# =============================================================================
+modules:
+  # ---------------------------------------------------------------------------
+  # Compliance Guardian
+  # ---------------------------------------------------------------------------
+  compliance:
+    enabled: true
+    priority: 1
+    description: "Automated compliance checking and audit report generation"
+
+    settings:
+      frameworks:
+        - name: pci-dss
+          version: "4.0"
+          policy_file: .compliance/pci-dss.yml
+          enabled: true
+        - name: gdpr
+          policy_file: .compliance/gdpr.yml
+          enabled: true
+        - name: soc2
+          policy_file: .compliance/soc2.yml
+          enabled: false  # Enable when needed
+        - name: custom
+          policy_file: .compliance/custom.yml
+          enabled: true
+
+      blocking:
+        enabled: true
+        minimum_score: 70
+        block_on_critical: true
+
+      reporting:
+        auto_generate: true
+        format: pdf
+        schedule: quarterly
+        include_evidence: true
+
+      sod_detection:
+        enabled: true
+        rules:
+          - no_self_approval
+          - cross_team_review
+
+  # ---------------------------------------------------------------------------
+  # Security Guardian
+  # ---------------------------------------------------------------------------
+  security:
+    enabled: true
+    priority: 1
+    description: "Smart vulnerability triage with reachability analysis"
+
+    settings:
+      reachability_analysis:
+        enabled: true
+        depth: 5  # Call graph depth
+
+      business_context:
+        enabled: true
+        factors:
+          - customer_facing
+          - pii_involved
+          - auth_required
+
+      auto_dismiss:
+        enabled: true
+        threshold: 20  # Risk score below this = auto-dismiss
+        require_justification: true
+
+      auto_fix:
+        enabled: true
+        types:
+          - dependency_update
+          - config_change
+        auto_merge: false  # Require human approval
+
+      sbom:
+        generate: true
+        format: cyclonedx
+        validate: true
+
+      blocking:
+        block_on_critical: true
+        block_on_high: true
+
+  # ---------------------------------------------------------------------------
+  # Cost Guardian
+  # ---------------------------------------------------------------------------
+  cost:
+    enabled: true
+    priority: 2
+    description: "Pipeline optimization and cost reduction"
+
+    settings:
+      analysis:
+        job_duration_threshold: 5m
+        detect_parallelization: true
+        detect_cache_opportunities: true
+
+      auto_optimize:
+        enabled: true
+        types:
+          - parallelization
+          - caching
+          - docker_conversion
+        require_approval: true
+
+      runner_scaling:
+        enabled: false  # Enable for self-hosted runners
+        min_runners: 1
+        max_runners: 10
+        scale_up_threshold: 5  # Queue depth
+        scale_down_delay: 10m
+
+      tracking:
+        enabled: true
+        currency: USD
+        daily_alert_threshold: 100
+
+      reporting:
+        schedule: weekly
+
+  # ---------------------------------------------------------------------------
+  # Performance Guardian
+  # ---------------------------------------------------------------------------
+  performance:
+    enabled: true
+    priority: 2
+    description: "Automated performance regression detection"
+
+    settings:
+      benchmarks:
+        enabled: true
+        compare_to: main
+        metrics:
+          - api_latency_p95
+          - database_queries
+          - memory_usage
+          - bundle_size
+
+      thresholds:
+        api_latency:
+          warning: 10   # percent increase
+          critical: 25
+        database_queries:
+          warning: 2    # additional queries
+          critical: 5
+        memory_usage:
+          warning: 10
+          critical: 25
+        bundle_size:
+          warning: 5
+          critical: 15
+
+      n_plus_one:
+        enabled: true
+        threshold: 5
+        auto_fix: true
+
+      memory_leak:
+        enabled: true
+        sample_count: 10
+
+      index_suggestions:
+        enabled: true
+        auto_create_migration: false
+
+      blocking:
+        block_on_critical: true
+
+  # ---------------------------------------------------------------------------
+  # Planning Guardian
+  # ---------------------------------------------------------------------------
+  planning:
+    enabled: true
+    priority: 3
+    description: "AI-powered sprint planning and scope management"
+
+    settings:
+      epic_breakdown:
+        enabled: true
+        auto_create_issues: false  # Suggest only
+        min_stories: 2
+        max_stories: 8
+
+      scope_guard:
+        enabled: true
+        strict_mode: false  # Warn, don't block
+        detect:
+          - file_creep
+          - feature_creep
+          - refactor_creep
+
+      smart_assign:
+        enabled: true
+        use_historical_data: true
+        consider_workload: true
+
+      sprint_gates:
+        enabled: true
+        rules:
+          - name: acceptance_criteria
+            min_count: 3
+            blocking: true
+          - name: story_points
+            required: true
+            blocking: true
+          - name: labels
+            required: false
+            blocking: false
+
+      capacity_planning:
+        enabled: true
+        buffer_percent: 10
+        velocity_window: 4  # sprints
+
+      ac_validation:
+        enabled: true
+        check_testability: true
+        check_measurability: true
+
+# =============================================================================
+# SHARED CONFIGURATION
+# =============================================================================
+shared:
+  # Evidence Graph settings
+  evidence_graph:
+    enabled: true
+    cache_duration: 1h
+    include:
+      - mr_data
+      - pipeline_artifacts
+      - security_reports
+      - code_changes
+      - approvals
+      - business_context
+
+  # Scoring system
+  scoring:
+    weights:
+      compliance: 0.25
+      security: 0.30
+      cost: 0.15
+      performance: 0.20
+      planning: 0.10
+    thresholds:
+      green: 90
+      yellow: 70
+      red: 0
+
+  # Notification settings
+  notifications:
+    mr_comments: true
+    slack:
+      enabled: false
+      webhook: ${GUARDIAN_SLACK_WEBHOOK}
+      channels:
+        critical: "#security-alerts"
+        default: "#devsecops"
+    email:
+      enabled: false
+      recipients:
+        critical: ["security@company.com"]
+
+# =============================================================================
+# CHAT INTERFACE (@guardian)
+# =============================================================================
+chat:
+  enabled: true
+  prefix: "@guardian"
+  commands:
+    - name: status
+      description: "Show overall health, blocks, and savings"
+    - name: fix-all
+      description: "Create unified fix MR for all issues"
+    - name: prioritize
+      description: "Prioritize sprint based on findings"
+    - name: optimize
+      description: "Show pipeline optimization suggestions"
+    - name: report
+      args: [framework]
+      description: "Generate compliance PDF report"
+    - name: explain
+      args: [issue_id]
+      description: "Detailed explanation of a finding"
+    - name: dismiss
+      args: [finding_id, reason]
+      description: "Dismiss a finding with justification"
+
+# =============================================================================
+# CXO DASHBOARD
+# =============================================================================
+dashboard:
+  enabled: true
+  refresh_interval: 5m
+  metrics:
+    - name: compliance_score
+      display: "Compliance"
+      format: percentage
+    - name: vulnerabilities_blocked
+      display: "Vulns Blocked"
+      format: count
+    - name: cost_savings_ytd
+      display: "Cost Saved YTD"
+      format: currency
+    - name: perf_percentile
+      display: "Perf Percentile"
+      format: ordinal
+    - name: velocity
+      display: "Velocity"
+      format: "pts/sprint"
+    - name: ac_completion
+      display: "AC Completion"
+      format: percentage
+
+# =============================================================================
+# RUNTIME SETTINGS
+# =============================================================================
+runtime:
+  timeout: 120s
+  memory: 4GB
+  parallel_modules: true
+  retry:
+    max_attempts: 3
+    backoff: exponential
+
+  # Rate limiting for GitLab API
+  rate_limit:
+    requests_per_minute: 100
+    burst: 20
+
+# =============================================================================
+# ENVIRONMENT VARIABLES
+# =============================================================================
+env:
+  required:
+    - GITLAB_TOKEN
+  optional:
+    - GUARDIAN_SLACK_WEBHOOK
+    - GUARDIAN_LOG_LEVEL
+    - GUARDIAN_DEBUG

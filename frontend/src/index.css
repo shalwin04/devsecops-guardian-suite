@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --color-guardian-50: #f0f9ff;
+  --color-guardian-100: #e0f2fe;
+  --color-guardian-200: #bae6fd;
+  --color-guardian-300: #7dd3fc;
+  --color-guardian-400: #38bdf8;
+  --color-guardian-500: #0ea5e9;
+  --color-guardian-600: #0284c7;
+  --color-guardian-700: #0369a1;
+  --color-guardian-800: #075985;
+  --color-guardian-900: #0c4a6e;
+}
+
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #213547;
+  background-color: #f8fafc;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+@layer components {
+  .card {
+    @apply bg-white rounded-lg shadow-sm border border-gray-200 p-6;
+  }
+
+  .btn-primary {
+    @apply bg-guardian-600 text-white px-4 py-2 rounded-lg hover:bg-guardian-700 transition-colors;
+  }
+
+  .btn-secondary {
+    @apply bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors;
+  }
+
+  .score-badge {
+    @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-medium;
+  }
+
+  .score-green {
+    @apply bg-green-100 text-green-800;
+  }
+
+  .score-yellow {
+    @apply bg-yellow-100 text-yellow-800;
+  }
+
+  .score-red {
+    @apply bg-red-100 text-red-800;
+  }
+}

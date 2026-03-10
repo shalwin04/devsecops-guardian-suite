@@ -1,0 +1,43 @@
+{
+  "name": "devsecops-guardian-suite",
+  "version": "0.1.0",
+  "description": "Multi-agent AI system for DevSecOps automation on GitLab",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspaces",
+    "build:backend": "npm run build --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "clean": "rm -rf backend/dist frontend/dist node_modules backend/node_modules frontend/node_modules"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/ai-hackathon/devsecops-guardian-suite"
+  },
+  "keywords": [
+    "devsecops",
+    "gitlab",
+    "ai",
+    "multi-agent",
+    "langchain",
+    "langgraph",
+    "compliance",
+    "security"
+  ],
+  "license": "MIT"
+}

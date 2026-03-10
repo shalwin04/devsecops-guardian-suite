@@ -1,0 +1,303 @@
+# PCI-DSS 4.0 Compliance Policy
+# DevSecOps Guardian Suite
+#
+# Reference: https://www.pcisecuritystandards.org/document_library/
+#
+# This policy defines automated checks for PCI-DSS 4.0 requirements
+# that can be validated through GitLab CI/CD artifacts and MR metadata.
+
+framework: pci-dss
+version: "4.0"
+description: "Payment Card Industry Data Security Standard"
+
+# =============================================================================
+# REQUIREMENT 6: DEVELOP AND MAINTAIN SECURE SYSTEMS AND SOFTWARE
+# =============================================================================
+requirements:
+  # ---------------------------------------------------------------------------
+  # 6.2 - Bespoke and Custom Software Security
+  # ---------------------------------------------------------------------------
+  req-6.2.1:
+    name: "Secure Development Training"
+    description: "Personnel involved in software development are trained annually"
+    severity: high
+    checks:
+      - type: label_present
+        value: "secure-dev-certified"
+        scope: author
+        message: "MR author should have secure development training"
+    evidence:
+      - training_records
+      - certification_badges
+
+  req-6.2.2:
+    name: "Code Review for Security"
+    description: "Code changes are reviewed for security vulnerabilities"
+    severity: critical
+    checks:
+      - type: sast_passed
+        value: true
+        message: "SAST scan must pass with no critical findings"
+      - type: secrets_scan_passed
+        value: true
+        message: "Secret detection scan must pass"
+    evidence:
+      - sast_report
+      - secret_detection_report
+
+  # ---------------------------------------------------------------------------
+  # 6.3 - Security Vulnerabilities Identified and Addressed
+  # ---------------------------------------------------------------------------
+  req-6.3.1:
+    name: "Vulnerability Identification"
+    description: "Security vulnerabilities are identified and addressed"
+    severity: critical
+    checks:
+      - type: vulnerability_count
+        severity: critical
+        operator: "=="
+        value: 0
+        message: "No critical vulnerabilities allowed"
+      - type: vulnerability_count
+        severity: high
+        operator: "<="
+        value: 0
+        message: "No high vulnerabilities allowed in payment code"
+        scope:
+          paths:
+            - "src/payment/**"
+            - "src/checkout/**"
+            - "src/billing/**"
+    evidence:
+      - vulnerability_report
+      - remediation_evidence
+
+  req-6.3.2:
+    name: "Vulnerability Inventory"
+    description: "Maintain inventory of custom and third-party software"
+    severity: high
+    checks:
+      - type: sbom_generated
+        value: true
+        message: "Software Bill of Materials must be generated"
+      - type: sbom_complete
+        threshold: 95
+        message: "SBOM must cover at least 95% of dependencies"
+    evidence:
+      - sbom_artifact
+      - dependency_report
+
+  req-6.3.3:
+    name: "Critical Vulnerability Patching"
+    description: "Critical vulnerabilities addressed within 30 days"
+    severity: critical
+    checks:
+      - type: vulnerability_age
+        severity: critical
+        max_days: 30
+        message: "Critical vulnerabilities must be addressed within 30 days"
+      - type: vulnerability_age
+        severity: high
+        max_days: 90
+        message: "High vulnerabilities must be addressed within 90 days"
+    evidence:
+      - patch_timeline
+      - remediation_records
+
+  # ---------------------------------------------------------------------------
+  # 6.4 - Protect Against Attacks
+  # ---------------------------------------------------------------------------
+  req-6.4.1:
+    name: "Public-Facing Application Protection"
+    description: "Web applications protected against known attacks"
+    severity: critical
+    checks:
+      - type: dast_passed
+        value: true
+        message: "DAST scan must pass"
+      - type: dast_coverage
+        operator: ">="
+        value: 80
+        message: "DAST coverage must be at least 80%"
+    evidence:
+      - dast_report
+      - waf_configuration
+
+  req-6.4.2:
+    name: "Automated Technical Solutions"
+    description: "Automated solutions detect and prevent web attacks"
+    severity: high
+    checks:
+      - type: api_security_scan_passed
+        value: true
+        message: "API security scan must pass"
+    evidence:
+      - api_security_report
+
+  # ---------------------------------------------------------------------------
+  # 6.5 - Secure Development Practices
+  # ---------------------------------------------------------------------------
+  req-6.5.1:
+    name: "Change Control Procedures"
+    description: "Changes managed through formal change control"
+    severity: high
+    checks:
+      - type: mr_approvals
+        operator: ">="
+        value: 2
+        message: "At least 2 approvals required for code changes"
+      - type: protected_branch
+        target: true
+        message: "Changes must target a protected branch"
+    evidence:
+      - mr_approvals
+      - branch_protection_rules
+
+  req-6.5.2:
+    name: "Code Review by Different Individual"
+    description: "Code reviewed by individual other than author"
+    severity: critical
+    checks:
+      - type: approvers_not_author
+        value: true
+        message: "Code must be approved by someone other than the author"
+      - type: approvers_unique
+        min_count: 2
+        message: "Must have at least 2 unique approvers"
+    evidence:
+      - approval_records
+
+  req-6.5.3:
+    name: "Pre-Production Testing"
+    description: "Functionality tested before production deployment"
+    severity: high
+    checks:
+      - type: test_coverage
+        operator: ">="
+        value: 80
+        message: "Test coverage must be at least 80%"
+      - type: tests_passed
+        value: true
+        message: "All tests must pass"
+    evidence:
+      - test_results
+      - coverage_report
+
+  req-6.5.4:
+    name: "Separation of Duties"
+    description: "Separate development, test, and production environments"
+    severity: critical
+    checks:
+      - type: environment_separation
+        value: true
+        message: "Changes must go through proper environment progression"
+      - type: no_direct_production_push
+        value: true
+        message: "Direct pushes to production branch are not allowed"
+    evidence:
+      - deployment_records
+      - environment_configuration
+
+# =============================================================================
+# REQUIREMENT 8: IDENTIFY USERS AND AUTHENTICATE ACCESS
+# =============================================================================
+  req-8.2.1:
+    name: "Unique User IDs"
+    description: "All users assigned unique ID for access"
+    severity: high
+    checks:
+      - type: author_identified
+        value: true
+        message: "MR author must be identified"
+      - type: no_shared_accounts
+        value: true
+        message: "No shared accounts used for commits"
+    evidence:
+      - user_records
+      - commit_signatures
+
+  req-8.3.1:
+    name: "Multi-Factor Authentication"
+    description: "MFA for all access to cardholder data environment"
+    severity: critical
+    checks:
+      - type: author_mfa_enabled
+        value: true
+        message: "MR author must have MFA enabled"
+      - type: approvers_mfa_enabled
+        value: true
+        message: "All approvers must have MFA enabled"
+    evidence:
+      - mfa_status_records
+
+# =============================================================================
+# REQUIREMENT 10: TRACK AND MONITOR ACCESS
+# =============================================================================
+  req-10.2.1:
+    name: "Audit Trail Enabled"
+    description: "Audit logs enabled for security events"
+    severity: high
+    checks:
+      - type: pipeline_artifacts_retained
+        operator: ">="
+        value: 90
+        unit: days
+        message: "Pipeline artifacts must be retained for at least 90 days"
+      - type: audit_events_enabled
+        value: true
+        message: "GitLab audit events must be enabled"
+    evidence:
+      - artifact_retention_policy
+      - audit_log_configuration
+
+  req-10.3.1:
+    name: "Timestamp Logging"
+    description: "Audit logs include timestamps"
+    severity: medium
+    checks:
+      - type: commit_timestamps_verified
+        value: true
+        message: "Commit timestamps must be verified"
+    evidence:
+      - commit_records
+
+# =============================================================================
+# REQUIREMENT 12: SUPPORT INFORMATION SECURITY POLICIES
+# =============================================================================
+  req-12.6.1:
+    name: "Security Awareness Program"
+    description: "Personnel aware of security policies"
+    severity: medium
+    checks:
+      - type: contributor_agreement_signed
+        value: true
+        message: "Contributors should acknowledge security policies"
+    evidence:
+      - policy_acknowledgment
+
+# =============================================================================
+# SCORING CONFIGURATION
+# =============================================================================
+scoring:
+  passing_threshold: 80
+  weights:
+    critical: 3.0
+    high: 2.0
+    medium: 1.0
+    low: 0.5
+
+# =============================================================================
+# REPORTING
+# =============================================================================
+reporting:
+  title: "PCI-DSS 4.0 Compliance Report"
+  sections:
+    - executive_summary
+    - requirement_details
+    - evidence_links
+    - remediation_plan
+    - sod_analysis
+  schedule: quarterly
+  recipients:
+    - compliance@company.com
+    - security@company.com

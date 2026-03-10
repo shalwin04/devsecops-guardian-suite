@@ -1,0 +1,225 @@
+# GDPR Compliance Policy
+# DevSecOps Guardian Suite
+#
+# Reference: https://gdpr.eu/
+#
+# This policy defines automated checks for GDPR requirements
+# related to software development and data processing.
+
+framework: gdpr
+version: "2016/679"
+description: "General Data Protection Regulation"
+
+# =============================================================================
+# ARTICLE 25: DATA PROTECTION BY DESIGN AND DEFAULT
+# =============================================================================
+requirements:
+  art-25.1:
+    name: "Privacy by Design"
+    description: "Implement data protection principles in system design"
+    severity: high
+    checks:
+      - type: privacy_review_completed
+        value: true
+        message: "Privacy impact assessment required for PII-handling code"
+        scope:
+          labels:
+            - pii
+            - user-data
+            - personal-data
+      - type: data_minimization_check
+        value: true
+        message: "Verify only necessary data is collected"
+    evidence:
+      - privacy_impact_assessment
+      - data_flow_diagrams
+
+  art-25.2:
+    name: "Default Data Protection"
+    description: "Only necessary personal data processed by default"
+    severity: high
+    checks:
+      - type: no_excessive_data_collection
+        value: true
+        message: "Code should not collect more data than necessary"
+      - type: default_privacy_settings
+        value: true
+        message: "Privacy settings should be restrictive by default"
+    evidence:
+      - code_review_notes
+      - privacy_settings_config
+
+# =============================================================================
+# ARTICLE 32: SECURITY OF PROCESSING
+# =============================================================================
+  art-32.1a:
+    name: "Encryption of Personal Data"
+    description: "Implement encryption for personal data"
+    severity: critical
+    checks:
+      - type: encryption_at_rest
+        value: true
+        message: "PII must be encrypted at rest"
+        scope:
+          paths:
+            - "src/models/user*.py"
+            - "src/services/profile*.py"
+      - type: encryption_in_transit
+        value: true
+        message: "PII must be encrypted in transit (TLS)"
+    evidence:
+      - encryption_configuration
+      - tls_certificates
+
+  art-32.1b:
+    name: "Confidentiality and Integrity"
+    description: "Ensure ongoing confidentiality and integrity of systems"
+    severity: high
+    checks:
+      - type: access_control_implemented
+        value: true
+        message: "Access controls must be in place for PII endpoints"
+      - type: input_validation
+        value: true
+        message: "Input validation required for data processing"
+    evidence:
+      - access_control_policy
+      - security_scan_results
+
+  art-32.2:
+    name: "Security Assessment"
+    description: "Assess appropriate security level"
+    severity: high
+    checks:
+      - type: security_scan_passed
+        value: true
+        message: "Security scans must pass"
+      - type: vulnerability_assessment
+        value: true
+        message: "Vulnerability assessment required"
+    evidence:
+      - security_assessment_report
+
+# =============================================================================
+# ARTICLE 33: NOTIFICATION OF BREACH
+# =============================================================================
+  art-33.5:
+    name: "Documentation of Breaches"
+    description: "Document security incidents and breaches"
+    severity: medium
+    checks:
+      - type: incident_logging_enabled
+        value: true
+        message: "Incident logging must be enabled"
+      - type: audit_trail_complete
+        value: true
+        message: "Complete audit trail required"
+    evidence:
+      - incident_log_configuration
+      - audit_trail_records
+
+# =============================================================================
+# ARTICLE 35: DATA PROTECTION IMPACT ASSESSMENT
+# =============================================================================
+  art-35.1:
+    name: "DPIA for High-Risk Processing"
+    description: "DPIA required for high-risk data processing"
+    severity: high
+    checks:
+      - type: dpia_completed
+        value: true
+        message: "Data Protection Impact Assessment required"
+        scope:
+          labels:
+            - high-risk
+            - automated-decision
+            - profiling
+    evidence:
+      - dpia_document
+      - risk_assessment
+
+  art-35.7:
+    name: "DPIA Content"
+    description: "DPIA must contain required elements"
+    severity: medium
+    checks:
+      - type: dpia_has_purpose
+        value: true
+        message: "DPIA must document processing purpose"
+      - type: dpia_has_necessity
+        value: true
+        message: "DPIA must assess necessity and proportionality"
+      - type: dpia_has_risks
+        value: true
+        message: "DPIA must identify risks to data subjects"
+    evidence:
+      - dpia_document
+
+# =============================================================================
+# ARTICLE 17: RIGHT TO ERASURE
+# =============================================================================
+  art-17.1:
+    name: "Deletion Capability"
+    description: "Systems must support data deletion requests"
+    severity: high
+    checks:
+      - type: deletion_endpoint_exists
+        value: true
+        message: "Data deletion functionality must exist"
+        scope:
+          paths:
+            - "src/api/user*.py"
+            - "src/services/gdpr*.py"
+      - type: soft_delete_or_hard_delete
+        value: true
+        message: "Proper deletion mechanism required"
+    evidence:
+      - deletion_functionality_docs
+      - api_documentation
+
+# =============================================================================
+# ARTICLE 20: RIGHT TO DATA PORTABILITY
+# =============================================================================
+  art-20.1:
+    name: "Data Export Capability"
+    description: "Provide data in portable format"
+    severity: medium
+    checks:
+      - type: data_export_endpoint_exists
+        value: true
+        message: "Data export functionality must exist"
+      - type: export_format_standard
+        formats:
+          - json
+          - csv
+        message: "Export must be in machine-readable format"
+    evidence:
+      - export_functionality_docs
+      - sample_export
+
+# =============================================================================
+# SCORING CONFIGURATION
+# =============================================================================
+scoring:
+  passing_threshold: 75
+  weights:
+    critical: 3.0
+    high: 2.0
+    medium: 1.0
+    low: 0.5
+
+# =============================================================================
+# REPORTING
+# =============================================================================
+reporting:
+  title: "GDPR Compliance Report"
+  sections:
+    - executive_summary
+    - article_compliance
+    - dpia_summary
+    - data_flow_analysis
+    - remediation_plan
+  schedule: quarterly
+  recipients:
+    - dpo@company.com
+    - compliance@company.com

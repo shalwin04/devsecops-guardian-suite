@@ -1,0 +1,199 @@
+# Custom Compliance Policy
+# DevSecOps Guardian Suite
+#
+# Define your organization-specific compliance requirements here.
+# These rules supplement framework-specific policies (PCI-DSS, GDPR, etc.)
+
+framework: custom
+version: "1.0"
+description: "Organization-specific compliance requirements"
+
+# =============================================================================
+# CODE QUALITY REQUIREMENTS
+# =============================================================================
+requirements:
+  code-review:
+    name: "Mandatory Code Review"
+    description: "All code changes require peer review"
+    severity: high
+    checks:
+      - type: mr_approvals
+        operator: ">="
+        value: 1
+        message: "At least 1 approval required"
+      - type: approvers_not_author
+        value: true
+        message: "Self-approval not allowed"
+    evidence:
+      - approval_records
+
+  test-coverage:
+    name: "Test Coverage Minimum"
+    description: "Maintain minimum test coverage"
+    severity: medium
+    checks:
+      - type: test_coverage
+        operator: ">="
+        value: 70
+        message: "Test coverage must be at least 70%"
+      - type: tests_passed
+        value: true
+        message: "All tests must pass"
+    evidence:
+      - coverage_report
+      - test_results
+
+  documentation:
+    name: "Documentation Requirements"
+    description: "Critical code must be documented"
+    severity: low
+    checks:
+      - type: api_documented
+        value: true
+        message: "Public APIs should be documented"
+        scope:
+          paths:
+            - "src/api/**"
+    evidence:
+      - api_documentation
+
+# =============================================================================
+# SECURITY REQUIREMENTS
+# =============================================================================
+  no-secrets:
+    name: "No Hardcoded Secrets"
+    description: "No secrets in code"
+    severity: critical
+    checks:
+      - type: secrets_scan_passed
+        value: true
+        message: "No hardcoded secrets allowed"
+      - type: no_env_files_committed
+        value: true
+        message: "Environment files should not be committed"
+        scope:
+          paths:
+            - "**/.env*"
+            - "**/credentials*"
+    evidence:
+      - secret_detection_report
+
+  dependency-security:
+    name: "Secure Dependencies"
+    description: "No known vulnerable dependencies"
+    severity: high
+    checks:
+      - type: dependency_scan_passed
+        value: true
+        message: "Dependency scan must pass"
+      - type: no_deprecated_packages
+        value: true
+        message: "No deprecated packages should be used"
+    evidence:
+      - dependency_scan_report
+
+  auth-standards:
+    name: "Authentication Standards"
+    description: "Follow authentication best practices"
+    severity: critical
+    checks:
+      - type: no_hardcoded_passwords
+        value: true
+        message: "No hardcoded passwords"
+      - type: password_hashing_secure
+        algorithms:
+          - bcrypt
+          - argon2
+          - scrypt
+        message: "Use secure password hashing (bcrypt, argon2, scrypt)"
+    evidence:
+      - code_review_notes
+      - security_scan_results
+
+# =============================================================================
+# OPERATIONAL REQUIREMENTS
+# =============================================================================
+  logging-standards:
+    name: "Logging Standards"
+    description: "Proper logging for debugging and audit"
+    severity: medium
+    checks:
+      - type: no_sensitive_data_logged
+        value: true
+        message: "No PII or secrets in logs"
+      - type: structured_logging
+        value: true
+        message: "Use structured logging format"
+    evidence:
+      - log_review
+
+  error-handling:
+    name: "Error Handling"
+    description: "Proper error handling implemented"
+    severity: medium
+    checks:
+      - type: no_generic_exceptions
+        value: true
+        message: "Avoid catching generic exceptions"
+      - type: user_friendly_errors
+        value: true
+        message: "User-facing errors should be friendly"
+    evidence:
+      - code_review_notes
+
+# =============================================================================
+# RELEASE REQUIREMENTS
+# =============================================================================
+  version-tagging:
+    name: "Version Tagging"
+    description: "Releases must be properly versioned"
+    severity: low
+    checks:
+      - type: semantic_versioning
+        value: true
+        message: "Follow semantic versioning"
+        scope:
+          branches:
+            - main
+            - master
+    evidence:
+      - release_tags
+
+  changelog-updated:
+    name: "Changelog Updates"
+    description: "Changelog updated for releases"
+    severity: low
+    checks:
+      - type: file_modified
+        paths:
+          - CHANGELOG.md
+          - HISTORY.md
+        message: "Changelog should be updated for releases"
+        scope:
+          branches:
+            - main
+            - master
+    evidence:
+      - changelog_diff
+
+# =============================================================================
+# SCORING CONFIGURATION
+# =============================================================================
+scoring:
+  passing_threshold: 70
+  weights:
+    critical: 3.0
+    high: 2.0
+    medium: 1.0
+    low: 0.5
+
+# =============================================================================
+# REPORTING
+# =============================================================================
+reporting:
+  title: "Custom Compliance Report"
+  sections:
+    - summary
+    - requirements_status
+    - remediation_items
+  schedule: weekly
