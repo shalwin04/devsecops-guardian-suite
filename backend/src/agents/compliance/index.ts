@@ -4,273 +4,135 @@
  */
 
 import { BaseAgent } from "../base.js";
-import type { EvidenceGraph, ModuleResult, ModuleFinding, Recommendation } from "../../types/index.js";
+import type { EvidenceGraph, ModuleResult, ModuleFinding, Recommendation, PolicyViolation } from "../../types/index.js";
+import { PolicyEngine } from "./policy-engine.js";
+import {
+  validateApprovals,
+  validateSeparationOfDuties,
+  validateMFA,
+  validateSAST,
+  validateDAST,
+  validateSBOM,
+  validateTestCoverage,
+  validateLicenseCompliance,
+  validateContainerScanning,
+} from "./validators.js";
 
 export class ComplianceAgent extends BaseAgent {
+  private policyEngine: PolicyEngine;
+  private policiesLoaded: boolean = false;
+
   constructor() {
     super("compliance");
+    this.policyEngine = new PolicyEngine();
   }
 
   async analyze(evidence: EvidenceGraph): Promise<ModuleResult> {
     const startTime = Date.now();
     this.log("Starting compliance analysis", { mrId: evidence.mrId });
 
+    // Load policies if not already loaded
+    if (!this.policiesLoaded) {
+      await this.policyEngine.loadPolicies();
+      this.policiesLoaded = true;
+      this.log("Loaded policies", {
+        frameworks: this.policyEngine.getLoadedFrameworks(),
+        totalRules: this.policyEngine.getTotalRuleCount(),
+      });
+    }
+
     const findings: ModuleFinding[] = [];
     const recommendations: Recommendation[] = [];
 
-    // Check MR approvals
-    const approvalFindings = this.checkApprovals(evidence);
-    findings.push(...approvalFindings);
+    // Run policy engine evaluation
+    const policyViolations = this.policyEngine.evaluate(evidence);
+    const policyFindings = this.convertPolicyViolationsToFindings(policyViolations);
+    findings.push(...policyFindings);
 
-    // Check security scans
-    const securityScanFindings = this.checkSecurityScans(evidence);
-    findings.push(...securityScanFindings);
+    // Run individual validators
+    findings.push(...validateApprovals(evidence));
+    findings.push(...validateSeparationOfDuties(evidence));
+    findings.push(...validateMFA(evidence));
+    findings.push(...validateSAST(evidence));
+    findings.push(...validateDAST(evidence));
+    findings.push(...validateSBOM(evidence));
+    findings.push(...validateTestCoverage(evidence, 80));
+    findings.push(...validateLicenseCompliance(evidence));
+    findings.push(...validateContainerScanning(evidence));
 
-    // Check SBOM requirements
-    const sbomFindings = this.checkSBOM(evidence);
-    findings.push(...sbomFindings);
-
-    // Check test coverage
-    const coverageFindings = this.checkTestCoverage(evidence);
-    findings.push(...coverageFindings);
-
-    // Check separation of duties
-    const sodFindings = this.checkSeparationOfDuties(evidence);
-    findings.push(...sodFindings);
+    // Deduplicate findings by ID
+    const deduplicatedFindings = this.deduplicateFindings(findings);
 
     // Generate recommendations
-    recommendations.push(...this.generateRecommendations(findings, evidence));
+    recommendations.push(...this.generateRecommendations(deduplicatedFindings, evidence));
+    recommendations.push(...this.generatePolicyRecommendations(policyViolations));
 
     const executionTime = Date.now() - startTime;
     this.log("Compliance analysis complete", {
-      findingsCount: findings.length,
+      findingsCount: deduplicatedFindings.length,
+      policyViolationsCount: policyViolations.length,
       executionTime,
     });
 
-    return this.buildResult(findings, recommendations, executionTime);
+    return this.buildResult(deduplicatedFindings, recommendations, executionTime);
   }
 
   /**
-   * Check MR approval requirements
+   * Convert policy violations to ModuleFindings
    */
-  private checkApprovals(evidence: EvidenceGraph): ModuleFinding[] {
-    const findings: ModuleFinding[] = [];
-    const { approvals } = evidence;
-
-    if (!approvals) {
-      findings.push(
-        this.createFinding(
-          "no-approval-data",
-          "medium",
-          "No approval data available",
-          "Could not retrieve MR approval information",
-          "approvals"
-        )
-      );
-      return findings;
-    }
-
-    // Check minimum approvals
-    if (approvals.current < approvals.required) {
-      findings.push(
-        this.createFinding(
-          "insufficient-approvals",
-          "high",
-          "Insufficient MR approvals",
-          `MR requires ${approvals.required} approvals but has ${approvals.current}`,
-          "approvals",
-          false,
-          { required: approvals.required, current: approvals.current }
-        )
-      );
-    }
-
-    // Check MFA status of approvers
-    const nonMfaApprovers = approvals.approvers.filter((a) => !a.mfaEnabled);
-    if (nonMfaApprovers.length > 0) {
-      findings.push(
-        this.createFinding(
-          "approvers-no-mfa",
-          "medium",
-          "Approvers without MFA",
-          `${nonMfaApprovers.length} approver(s) do not have MFA enabled`,
-          "authentication",
-          false,
-          { approvers: nonMfaApprovers.map((a) => a.username) }
-        )
-      );
-    }
-
-    return findings;
+  private convertPolicyViolationsToFindings(violations: PolicyViolation[]): ModuleFinding[] {
+    return violations.map((violation) =>
+      this.createFinding(
+        `policy-${violation.id}`,
+        violation.severity,
+        `Policy Violation: ${violation.ruleName}`,
+        violation.message,
+        "policy",
+        false,
+        {
+          ruleId: violation.id,
+          ruleName: violation.ruleName,
+        }
+      )
+    );
   }
 
   /**
-   * Check security scan requirements
+   * Deduplicate findings by ID
    */
-  private checkSecurityScans(evidence: EvidenceGraph): ModuleFinding[] {
-    const findings: ModuleFinding[] = [];
-    const { artifacts } = evidence;
+  private deduplicateFindings(findings: ModuleFinding[]): ModuleFinding[] {
+    const seen = new Map<string, ModuleFinding>();
 
-    if (!artifacts) {
-      findings.push(
-        this.createFinding(
-          "no-artifacts",
-          "high",
-          "No security artifacts found",
-          "Pipeline did not produce security scan artifacts",
-          "security-scans"
-        )
-      );
-      return findings;
+    for (const finding of findings) {
+      // Use the finding ID without the module prefix for deduplication
+      const baseId = finding.id.replace(/^compliance-/, "");
+
+      if (!seen.has(baseId)) {
+        seen.set(baseId, finding);
+      } else {
+        // Keep the higher severity finding
+        const existing = seen.get(baseId)!;
+        if (this.getSeverityWeight(finding.severity) > this.getSeverityWeight(existing.severity)) {
+          seen.set(baseId, finding);
+        }
+      }
     }
 
-    // Check SAST
-    if (!artifacts.sast) {
-      findings.push(
-        this.createFinding(
-          "no-sast",
-          "high",
-          "SAST scan not performed",
-          "Static Application Security Testing is required",
-          "security-scans"
-        )
-      );
-    } else if (!artifacts.sast.passed) {
-      findings.push(
-        this.createFinding(
-          "sast-failed",
-          "critical",
-          "SAST scan failed",
-          `SAST found ${artifacts.sast.findings.length} security issues`,
-          "security-scans",
-          true,
-          { findings: artifacts.sast.findings }
-        )
-      );
-    }
-
-    // Check DAST
-    if (!artifacts.dast) {
-      findings.push(
-        this.createFinding(
-          "no-dast",
-          "medium",
-          "DAST scan not performed",
-          "Dynamic Application Security Testing is recommended",
-          "security-scans"
-        )
-      );
-    } else if (!artifacts.dast.passed) {
-      findings.push(
-        this.createFinding(
-          "dast-failed",
-          "high",
-          "DAST scan failed",
-          `DAST found ${artifacts.dast.findings.length} security issues`,
-          "security-scans",
-          true,
-          { findings: artifacts.dast.findings }
-        )
-      );
-    }
-
-    // Check dependency scanning
-    if (!artifacts.dependencyScanning) {
-      findings.push(
-        this.createFinding(
-          "no-dependency-scan",
-          "medium",
-          "Dependency scanning not performed",
-          "Dependency vulnerability scanning is recommended",
-          "security-scans"
-        )
-      );
-    } else if (!artifacts.dependencyScanning.passed) {
-      findings.push(
-        this.createFinding(
-          "dependency-scan-failed",
-          "high",
-          "Dependency scan found vulnerabilities",
-          `Found ${artifacts.dependencyScanning.findings.length} vulnerable dependencies`,
-          "security-scans",
-          true
-        )
-      );
-    }
-
-    return findings;
+    return Array.from(seen.values());
   }
 
   /**
-   * Check SBOM requirements
+   * Get numeric weight for severity comparison
    */
-  private checkSBOM(evidence: EvidenceGraph): ModuleFinding[] {
-    const findings: ModuleFinding[] = [];
-    const { artifacts } = evidence;
-
-    if (!artifacts?.sbom) {
-      findings.push(
-        this.createFinding(
-          "no-sbom",
-          "medium",
-          "SBOM not generated",
-          "Software Bill of Materials is required for compliance",
-          "sbom",
-          true
-        )
-      );
-    }
-
-    return findings;
-  }
-
-  /**
-   * Check test coverage requirements
-   */
-  private checkTestCoverage(evidence: EvidenceGraph): ModuleFinding[] {
-    const findings: ModuleFinding[] = [];
-    const coverage = evidence.artifacts?.testCoverage;
-
-    if (!coverage) {
-      findings.push(
-        this.createFinding(
-          "no-coverage",
-          "medium",
-          "No test coverage data",
-          "Test coverage reporting is recommended",
-          "testing"
-        )
-      );
-      return findings;
-    }
-
-    if (coverage.percentage < 80) {
-      findings.push(
-        this.createFinding(
-          "low-coverage",
-          coverage.percentage < 50 ? "high" : "medium",
-          "Test coverage below threshold",
-          `Test coverage is ${coverage.percentage}% (minimum 80% required)`,
-          "testing",
-          false,
-          { coverage: coverage.percentage }
-        )
-      );
-    }
-
-    return findings;
-  }
-
-  /**
-   * Check separation of duties
-   */
-  private checkSeparationOfDuties(evidence: EvidenceGraph): ModuleFinding[] {
-    const findings: ModuleFinding[] = [];
-
-    // TODO: Get MR author from evidence and compare with approvers
-    // This would require additional data in the evidence graph
-
-    return findings;
+  private getSeverityWeight(severity: ModuleFinding["severity"]): number {
+    const weights: Record<ModuleFinding["severity"], number> = {
+      critical: 5,
+      high: 4,
+      medium: 3,
+      low: 2,
+      info: 1,
+    };
+    return weights[severity];
   }
 
   /**
@@ -303,7 +165,7 @@ export class ComplianceAgent extends BaseAgent {
           "generate-sbom",
           "short-term",
           "Enable SBOM generation",
-          "Configure pipeline to generate Software Bill of Materials",
+          "Configure pipeline to generate Software Bill of Materials in CycloneDX or SPDX format",
           "Required for supply chain compliance",
           true
         )
@@ -324,9 +186,122 @@ export class ComplianceAgent extends BaseAgent {
       );
     }
 
+    // Check for approval issues
+    if (findings.some((f) => f.id.includes("approval"))) {
+      recommendations.push(
+        this.createRecommendation(
+          "get-approvals",
+          "immediate",
+          "Obtain required approvals",
+          "Request code review and approval from team members",
+          "Required for compliance",
+          false
+        )
+      );
+    }
+
+    // Check for separation of duties violation
+    if (findings.some((f) => f.id.includes("self-approval"))) {
+      recommendations.push(
+        this.createRecommendation(
+          "fix-self-approval",
+          "immediate",
+          "Remove self-approval",
+          "MR author cannot approve their own changes. Request approval from another team member.",
+          "Critical compliance requirement",
+          false
+        )
+      );
+    }
+
+    // Check for MFA issues
+    if (findings.some((f) => f.id.includes("mfa"))) {
+      recommendations.push(
+        this.createRecommendation(
+          "enable-mfa",
+          "short-term",
+          "Enable MFA for all approvers",
+          "Ensure all team members have multi-factor authentication enabled",
+          "Improves security posture",
+          false
+        )
+      );
+    }
+
+    // Check for license compliance issues
+    if (findings.some((f) => f.id.includes("license"))) {
+      recommendations.push(
+        this.createRecommendation(
+          "fix-licenses",
+          "immediate",
+          "Resolve license compliance issues",
+          "Review and replace dependencies with disallowed licenses",
+          "Required for legal compliance",
+          false
+        )
+      );
+    }
+
+    // Check for container scanning issues
+    if (findings.some((f) => f.id.includes("container"))) {
+      recommendations.push(
+        this.createRecommendation(
+          "fix-container-scan",
+          "immediate",
+          "Enable container scanning",
+          "Configure container scanning in the CI/CD pipeline for Dockerfile changes",
+          "Required for container security compliance",
+          true
+        )
+      );
+    }
+
+    return recommendations;
+  }
+
+  /**
+   * Generate recommendations for policy violations
+   */
+  private generatePolicyRecommendations(violations: PolicyViolation[]): Recommendation[] {
+    const recommendations: Recommendation[] = [];
+
+    // Group violations by severity
+    const criticalViolations = violations.filter((v) => v.severity === "critical");
+    const highViolations = violations.filter((v) => v.severity === "high");
+
+    if (criticalViolations.length > 0) {
+      recommendations.push(
+        this.createRecommendation(
+          "fix-critical-policy",
+          "immediate",
+          `Address ${criticalViolations.length} critical policy violation(s)`,
+          `Critical policy violations must be resolved: ${criticalViolations.map((v) => v.ruleName).join(", ")}`,
+          "Blocks merge, compliance required",
+          false
+        )
+      );
+    }
+
+    if (highViolations.length > 0) {
+      recommendations.push(
+        this.createRecommendation(
+          "fix-high-policy",
+          "immediate",
+          `Address ${highViolations.length} high-severity policy violation(s)`,
+          `High-severity policy violations should be resolved: ${highViolations.map((v) => v.ruleName).join(", ")}`,
+          "Important for compliance",
+          false
+        )
+      );
+    }
+
     return recommendations;
   }
 }
 
 // Export singleton instance
 export const complianceAgent = new ComplianceAgent();
+
+// Re-export for external use
+export { PolicyEngine } from "./policy-engine.js";
+export * from "./validators.js";

@@ -4,6 +4,7 @@
 
 import { ChatAnthropic } from "@langchain/anthropic";
 import { ChatOpenAI } from "@langchain/openai";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { PromptTemplate } from "@langchain/core/prompts";
 import type { EvidenceGraph, ModuleResult, ModuleFinding, Recommendation, ModuleName } from "../types/index.js";
@@ -24,17 +25,33 @@ export abstract class BaseAgent {
    */
   private initializeLLM(): BaseChatModel {
     const provider = config.llm.provider;
+    const model = config.llm.model;
+    const hasApiKey = Boolean(config.llm.apiKey);
+
+    logger.debug(`Initializing LLM: provider=${provider}, model=${model || "default"}, hasApiKey=${hasApiKey}`);
+
+    if (!hasApiKey) {
+      logger.warn(`No API key configured for LLM provider: ${provider}. LLM features will use fallbacks.`);
+    }
 
     if (provider === "anthropic") {
       return new ChatAnthropic({
-        modelName: config.llm.model || "claude-sonnet-4-20250514",
+        modelName: model || "claude-sonnet-4-20250514",
         anthropicApiKey: config.llm.apiKey,
         temperature: 0.1,
       });
     }
 
+    if (provider === "google") {
+      return new ChatGoogleGenerativeAI({
+        model: model || "gemini-1.5-pro",
+        apiKey: config.llm.apiKey,
+        temperature: 0.1,
+      });
+    }
+
     return new ChatOpenAI({
-      modelName: config.llm.model || "gpt-4-turbo",
+      modelName: model || "gpt-4-turbo",
       openAIApiKey: config.llm.apiKey,
       temperature: 0.1,
     });

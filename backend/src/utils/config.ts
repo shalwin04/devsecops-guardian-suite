@@ -12,7 +12,7 @@ interface Config {
     token: string;
   };
   llm: {
-    provider: "anthropic" | "openai";
+    provider: "anthropic" | "openai" | "google";
     apiKey: string;
     model?: string;
   };
@@ -33,6 +33,17 @@ function getOptionalEnv(key: string, defaultValue: string): string {
   return process.env[key] || defaultValue;
 }
 
+function getLLMApiKey(): string {
+  const provider = getOptionalEnv("LLM_PROVIDER", "anthropic");
+  if (provider === "google") {
+    return getOptionalEnv("GOOGLE_API_KEY", "");
+  }
+  if (provider === "anthropic") {
+    return getOptionalEnv("ANTHROPIC_API_KEY", "");
+  }
+  return getOptionalEnv("OPENAI_API_KEY", "");
+}
+
 export const config: Config = {
   env: getOptionalEnv("NODE_ENV", "development"),
   port: parseInt(getOptionalEnv("PORT", "3000"), 10),
@@ -41,8 +52,8 @@ export const config: Config = {
     token: getOptionalEnv("GITLAB_TOKEN", ""),
   },
   llm: {
-    provider: (getOptionalEnv("LLM_PROVIDER", "anthropic") as "anthropic" | "openai"),
-    apiKey: getOptionalEnv("ANTHROPIC_API_KEY", "") || getOptionalEnv("OPENAI_API_KEY", ""),
+    provider: (getOptionalEnv("LLM_PROVIDER", "anthropic") as "anthropic" | "openai" | "google"),
+    apiKey: getLLMApiKey(),
     model: process.env.LLM_MODEL,
   },
   redis: process.env.REDIS_URL
@@ -56,7 +67,7 @@ export function validateConfig(): void {
   const errors: string[] = [];
 
   if (!config.llm.apiKey) {
-    errors.push("LLM API key is required (ANTHROPIC_API_KEY or OPENAI_API_KEY)");
+    errors.push("LLM API key is required (ANTHROPIC_API_KEY, OPENAI_API_KEY, or GOOGLE_API_KEY)");
   }
 
   if (errors.length > 0) {
