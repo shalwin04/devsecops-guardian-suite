@@ -15,6 +15,7 @@ export interface EvidenceGraph {
   codeChanges: CodeChanges;
   approvals: ApprovalData;
   businessContext: BusinessContext;
+  mrAuthor?: string; // Username of the MR author
 }
 
 export interface ArtifactData {
@@ -42,6 +43,37 @@ export interface Finding {
   location?: string;
   cveId?: string;
   cvssScore?: number;
+}
+
+export interface TriagedFinding extends Finding {
+  riskScore: number;
+  dismissed: boolean;
+  dismissReason?: string;
+  adjustments: string[];
+}
+
+export interface AutoFixResult {
+  findingId: string;
+  fixType: string;
+  description: string;
+  suggestedCode?: string;
+  command?: string;
+  explanation: string;
+}
+
+export interface PolicyRule {
+  id: string;
+  name: string;
+  severity: "critical" | "high" | "medium" | "low";
+  condition: string;
+  message: string;
+}
+
+export interface PolicyViolation {
+  id: string;
+  severity: "critical" | "high" | "medium" | "low";
+  message: string;
+  ruleName: string;
 }
 
 export interface SBOMData {
@@ -73,6 +105,7 @@ export interface CodeChanges {
   additions: number;
   deletions: number;
   languages: string[];
+  diff?: string; // Raw diff/patch content of the MR
 }
 
 export interface ApprovalData {
